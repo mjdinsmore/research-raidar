@@ -6,7 +6,8 @@ SENDER="${RAIDAR_SENDER:?Set RAIDAR_SENDER in your shell profile}"
 RECIPIENT="${RAIDAR_RECIPIENT:?Set RAIDAR_RECIPIENT in your shell profile}"
 RAIDAR_BASE_BUCKET="${RAIDAR_BASE_BUCKET:-research-raidar}"
 CONFIG_ENV=dev
-SLACK_SECRET_NAME="${RAIDAR_BASE_BUCKET}-${CONFIG_ENV}/slack-webhook"
+SLACK_SECRET_NAME="${RAIDAR_SLACK_SECRET_NAME:-research-raidar-slack}"
+SLACK_CHANNEL="${RAIDAR_SLACK_CHANNEL:-research-raidar}"
 export RAIDAR_BASE_BUCKET
 
 uv venv --allow-existing
@@ -17,7 +18,8 @@ cdk deploy \
   --method=direct \
   --parameters SesSender=$SENDER \
   --parameters SesRecipient=$RECIPIENT \
-  --parameters SlackWebhookSecretName=$SLACK_SECRET_NAME
+  --parameters SlackSecretName=$SLACK_SECRET_NAME \
+  --parameters SlackChannel=$SLACK_CHANNEL
 
 echo ""
 echo "Uploading assets to s3://${RAIDAR_BASE_BUCKET}-${CONFIG_ENV} ..."
