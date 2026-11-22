@@ -63,10 +63,15 @@ class ResearchRAIdarStack(Stack):
             description="Digest recipient address",
             default="you@example.com",
         )
-        slack_webhook_secret_name = cdk.CfnParameter(
-            self, "SlackWebhookSecretName",
-            description="Secrets Manager secret name for Slack webhook URL (leave empty to disable)",
-            default="",
+        slack_secret_name = cdk.CfnParameter(
+            self, "SlackSecretName",
+            description="Secrets Manager secret name for Slack tokens JSON (leave empty to disable)",
+            default="research-raidar-slack",
+        )
+        slack_channel = cdk.CfnParameter(
+            self, "SlackChannel",
+            description="Slack channel name to post digests to (without #)",
+            default="research-raidar",
         )
 
         # ── S3 config bucket ──────────────────────────────────────────────────
@@ -112,7 +117,8 @@ class ResearchRAIdarStack(Stack):
                 "SES_RECIPIENT":       ses_recipient.value_as_string,
                 "CONFIG_ENV": CONFIG_ENV,
                 "RAIDAR_BASE_BUCKET": BASE_BUCKET,
-                "RAIDAR_SLACK_WEBHOOK_SECRET_NAME": slack_webhook_secret_name.value_as_string,
+                "RAIDAR_SLACK_SECRET_NAME": slack_secret_name.value_as_string,
+                "RAIDAR_SLACK_CHANNEL": slack_channel.value_as_string,
                 # All other tuning (categories, scoring, interests) lives in
                 # s3://research-raidar-{CONFIG_ENV}/config.json
             },
