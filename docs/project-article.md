@@ -8,7 +8,7 @@ Researchers, engineers, students, and curious professionals face a relentless ch
 
 The traditional solution (subscribing to email digests) delivers raw, unsorted paper lists with no sense of relevance to *your* specific interests. You either skim past papers that matter, or waste thirty minutes reading abstracts that don't.
 
-**Research rAIdar** solves this with a fully serverless, AI-powered pipeline that wakes up every morning, fetches the latest papers from arXiv, bioRxiv, and medRxiv, scores each one against *your* research interests using Claude on Amazon Bedrock, and delivers a ranked, beautifully formatted digest to your inbox and Slack, all for less than 50 cents a month.
+**Research rAIdar** solves this with a fully serverless, AI-powered pipeline that wakes up every morning, fetches the latest papers from arXiv, bioRxiv, medRxiv and the journals indexed by Europe PMC, scores each one against *your* research interests using Claude on Amazon Bedrock, and delivers a ranked, beautifully formatted digest to your inbox and Slack, all for less than 50 cents a month.
 
 > *"Stop reading what's new. Start reading what matters."*
 
@@ -20,7 +20,7 @@ Research rAIdar is a **personal research intelligence assistant**: configurable,
 
 Each morning at 06:30 UTC (after arXiv's nightly submission processing), the pipeline:
 
-1. **Fetches** up to 80 recent papers from your chosen arXiv categories (genomics, AI, quantitative biology, or any of arXiv's 150+ subject areas) and up to 40 from bioRxiv/medRxiv
+1. **Fetches** up to 80 recent papers from your chosen arXiv categories (genomics, AI, quantitative biology, or any of arXiv's 150+ subject areas) up to 120 from selected bioRxiv subject areas, and up to 40 newly indexed journal papers from Europe PMC matching a standing search
 2. **Scores** every abstract against your stated research interests using Claude Haiku via Amazon Bedrock, rated 1–100 for relevance with a one-sentence reason
 3. **Filters** to only the top papers above your minimum relevance threshold
 4. **Delivers** a ranked HTML digest via Amazon SES email and Slack, with clickable titles linking directly to each paper
@@ -66,7 +66,7 @@ The stack is entirely serverless and deployed via **AWS CDK** (Infrastructure as
 
 **S3-backed config with warm-Lambda caching.** All tuning parameters live in `s3://research-raidar-{env}/config.json`. The Lambda caches the config in memory, and warm container reuse means zero extra S3 calls after the first invocation of the day.
 
-**Multi-source aggregation.** Papers are fetched from both arXiv (via its Atom API) and bioRxiv/medRxiv (via the CSHL API). bioRxiv/medRxiv sources are configurable — enable one, both, or neither. If bioRxiv is rate-limited, the digest continues with arXiv results only rather than failing entirely.
+**Multi-source aggregation.** Papers are fetched from arXiv (via its Atom API), bioRxiv/medRxiv (via the CSHL API, filtered by subject area) and Europe PMC (via a standing keyword search over abstracts). Europe PMC is what reaches the journals: much applied work never appears as a preprint. Each source is optional, a failing source is skipped rather than failing the digest, and papers found twice are deduplicated by DOI.
 
 **Resilient retry logic.** arXiv's API occasionally rate-limits clients (HTTP 429). Rather than failing silently, the Lambda schedules a one-time retry via EventBridge Scheduler, 13 minutes later, passing the attempt count in the event payload. It retries up to 18 times (~4 hours) before giving up, using a prime-number interval to avoid re-synchronizing with other polling clients.
 
@@ -132,7 +132,7 @@ The digest is delivered to **Slack** alongside email, sent as a rich message via
 
 arXiv publishes over **200,000 papers per year** across STEM disciplines, and bioRxiv and medRxiv add tens of thousands more in the life sciences. Any researcher, engineer, student, or independent learner who needs to stay current with this literature (whether in AI, genomics, immunology, physics, or clinical research) has no good tool for automated, *personalized* relevance filtering across multiple preprint sources.
 
-Research rAIdar demonstrates that **a fully serverless, AI-native pipeline can solve this problem for under $5/year**, with no infrastructure to maintain, no data stored, and no vendor lock-in beyond AWS and the free public APIs of arXiv and bioRxiv.
+Research rAIdar demonstrates that **a fully serverless, AI-native pipeline can solve this problem for under $5/year**, with no infrastructure to maintain, no data stored, and no vendor lock-in beyond AWS and the free public APIs of arXiv, bioRxiv and Europe PMC.
 
 The same pattern (daily fetch → AI scoring → ranked delivery) generalizes to any domain with a structured content feed: SEC filings, clinical trial registries, patent databases, GitHub release notes, or news APIs. Research rAIdar is the proof-of-concept that this architecture works.
 

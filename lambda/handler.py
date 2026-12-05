@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 import boto3
 import biorxiv_client
 import email_client
+import europepmc_client
 import slack_client
 from arxiv_client import RateLimitError, fetch_recent_papers
 
@@ -84,6 +85,17 @@ def score_papers(papers: list[dict], scoring_system: str, claude_model: str) -> 
     return results
 
 
+def _dedupe(papers: list[dict]) -> list[dict]:
+    """Drop repeats across sources (a bioRxiv preprint is also in Europe PMC under its DOI)."""
+    seen, unique = set(), []
+    for p in papers:
+        key = p["id"].lower()
+        if key not in seen:
+            seen.add(key)
+            unique.append(p)
+    return unique
+
+
 # ── Retry scheduling ──────────────────────────────────────────────────────────
 
 def _schedule_retry(attempt: int, fn_arn: str, retry_interval_minutes: int) -> None:
@@ -116,6 +128,8 @@ def handler(event, context):
     biorxiv_servers        = cfg.get("biorxiv_servers", [])
     biorxiv_max_fetch      = cfg.get("biorxiv_max_fetch", 0)
     biorxiv_categories     = cfg.get("biorxiv_categories", [])
+    europepmc_query        = cfg.get("europepmc_query", "")
+    europepmc_max_fetch    = cfg.get("europepmc_max_fetch", 0)
     top_n                  = cfg["top_n"]
     min_score              = cfg["min_score"]
     claude_model           = cfg["claude_model"]
@@ -150,6 +164,17 @@ def handler(event, context):
         except biorxiv_client.RateLimitError as e:
             print(f"bioRxiv/medRxiv rate limited — skipping and continuing with arXiv only: {e}")
 
+    if europepmc_query and europepmc_max_fetch:
+        print(f"Fetching up to {europepmc_max_fetch} Europe PMC papers")
+        try:
+            epmc_papers = europepmc_client.fetch_recent_papers(europepmc_query, europepmc_max_fetch)
+            print(f"Fetched {len(epmc_papers)} Europe PMC papers indexed in the last 24h")
+            papers.extend(epmc_papers)
+        except Exception as e:
+            # Europe PMC is slow and intermittently 503s; never let it block the digest
+            print(f"Europe PMC fetch failed — continuing without it: {type(e).__name__}: {e}")
+
+    papers = _dedupe(papers)
     print(f"Total papers to score: {len(papers)}")
 
     if not papers:

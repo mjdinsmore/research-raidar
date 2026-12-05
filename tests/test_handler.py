@@ -127,6 +127,56 @@ def test_handler_scores_in_batches_of_20():
     assert len(mock_score.call_args_list[2][0][0]) == 5
 
 
+# ── Europe PMC source ─────────────────────────────────────────────────────────
+
+def _with_europepmc(cfg: dict) -> dict:
+    return {**cfg, "europepmc_query": "TITLE_ABS:(tomato)", "europepmc_max_fetch": 10}
+
+
+def test_handler_adds_europepmc_papers_and_dedupes_by_doi(mock_s3_config):
+    preprint = {**PAPER, "id": "10.1101/2026.12.01.000001"}
+    journal  = {**PAPER, "id": "10.1016/j.plantsci.2026.1"}
+    same_doi = {**preprint, "id": preprint["id"].upper()}   # same preprint, indexed by Europe PMC
+    seen = []
+
+    def score(batch, *_):
+        seen.extend(p["id"] for p in batch)
+        return [{**p, "score": 1, "reason": ""} for p in batch]
+
+    with (
+        patch("handler._load_config", return_value=_with_europepmc(mock_s3_config)),
+        patch("handler.fetch_recent_papers", return_value=[preprint]),
+        patch("handler.europepmc_client.fetch_recent_papers", return_value=[same_doi, journal]) as epmc,
+        patch("handler.score_papers", side_effect=score),
+    ):
+        handler.handler({}, None)
+
+    epmc.assert_called_once_with("TITLE_ABS:(tomato)", 10)
+    assert seen == [preprint["id"], journal["id"]]
+
+
+def test_handler_continues_when_europepmc_fails(mock_s3_config):
+    with (
+        patch("handler._load_config", return_value=_with_europepmc(mock_s3_config)),
+        patch("handler.fetch_recent_papers", return_value=[PAPER]),
+        patch("handler.europepmc_client.fetch_recent_papers", side_effect=TimeoutError("read timed out")),
+        patch("handler.score_papers", return_value=[{**PAPER, "score": 1, "reason": ""}]) as score,
+    ):
+        result = handler.handler({}, None)
+
+    assert result == {"statusCode": 200, "body": "no qualifying papers"}
+    assert score.call_args[0][0] == [PAPER]
+
+
+def test_handler_skips_europepmc_when_not_configured():
+    with (
+        patch("handler.fetch_recent_papers", return_value=[]),
+        patch("handler.europepmc_client.fetch_recent_papers") as epmc,
+    ):
+        handler.handler({}, None)
+    epmc.assert_not_called()
+
+
 # ── Rate limit retry ──────────────────────────────────────────────────────────
 
 def _make_context(fn_arn="arn:aws:lambda:us-east-1:123:function:test"):

@@ -1,6 +1,6 @@
 # Research rAIdar
 
-Daily digest of arXiv, bioRxiv and medRxiv papers scored for relevance by Claude (via Bedrock), delivered via SES and Slack.
+Daily digest of arXiv, bioRxiv/medRxiv and Europe PMC papers scored for relevance by Claude (via Bedrock), delivered via SES and Slack.
 
 ## Project layout
 
@@ -89,8 +89,10 @@ Key fields:
 | `biorxiv_servers` | `["biorxiv"]` | CSHL servers to fetch from: `"biorxiv"`, `"medrxiv"`, or both |
 | `biorxiv_max_fetch` | `120` | Max bioRxiv/medRxiv papers to fetch per run, split evenly across servers and categories (0 to disable) |
 | `biorxiv_categories` | `["plant biology", ...]` | bioRxiv subject areas, filtered server-side. Omit or leave empty for all subjects |
-| `min_score` | `75` | Papers below this score (1–100 scale) are excluded from the digest |
-| `top_n` | `5` | Max papers included regardless of score |
+| `europepmc_query` | *(search string)* | [Europe PMC search syntax](https://europepmc.org/searchsyntax). Covers journals the preprint feeds can't see. Wrapped with a filter for papers indexed in the last day. Omit to disable |
+| `europepmc_max_fetch` | `40` | Max Europe PMC papers per run (0 to disable) |
+| `min_score` | `70` | Papers below this score (1–100 scale) are excluded from the digest |
+| `top_n` | `10` | Max papers included regardless of score |
 | `research_interests` | *(your interests)* | Most important tuning lever — be specific |
 | `scoring_system` | *(prompt template)* | Full Claude prompt; use `[RESEARCH_INTERESTS]` as placeholder |
 
@@ -111,8 +113,13 @@ If arXiv returns HTTP 429, the Lambda schedules a retry via EventBridge Schedule
 18 times (~4 hours total) before giving up. The 13-minute interval is intentionally
 odd to avoid re-syncing with other clients polling on regular intervals.
 
-If bioRxiv/medRxiv is rate limited, the Lambda logs a warning and continues with
-arXiv results only — it does not block the entire digest.
+If bioRxiv/medRxiv is rate limited, or Europe PMC fails for any reason (it is slow
+and intermittently returns 503), the Lambda logs a warning and continues with the
+other sources — neither blocks the digest. Papers found by more than one source are
+deduplicated by DOI.
+
+Keep `europepmc_query` restricted to abstracts (`ABSTRACT:(...)`). Unfielded terms
+match full text, which pulls in papers that mention a term only in passing.
 
 ## Cost estimate (rough)
 
