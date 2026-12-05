@@ -87,7 +87,8 @@ Key fields:
 |-------|---------|-------------|
 | `categories` | `["q-bio.GN", ...]` | arXiv category codes. Full list: https://arxiv.org/category_taxonomy |
 | `biorxiv_servers` | `["biorxiv"]` | CSHL servers to fetch from: `"biorxiv"`, `"medrxiv"`, or both |
-| `biorxiv_max_fetch` | `40` | Max bioRxiv/medRxiv papers to fetch per run (0 to disable) |
+| `biorxiv_max_fetch` | `120` | Max bioRxiv/medRxiv papers to fetch per run, split evenly across servers and categories (0 to disable) |
+| `biorxiv_categories` | `["plant biology", ...]` | bioRxiv subject areas, filtered server-side. Omit or leave empty for all subjects |
 | `min_score` | `75` | Papers below this score (1–100 scale) are excluded from the digest |
 | `top_n` | `5` | Max papers included regardless of score |
 | `research_interests` | *(your interests)* | Most important tuning lever — be specific |

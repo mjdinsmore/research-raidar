@@ -115,6 +115,7 @@ def handler(event, context):
     max_fetch              = cfg["max_fetch"]
     biorxiv_servers        = cfg.get("biorxiv_servers", [])
     biorxiv_max_fetch      = cfg.get("biorxiv_max_fetch", 0)
+    biorxiv_categories     = cfg.get("biorxiv_categories", [])
     top_n                  = cfg["top_n"]
     min_score              = cfg["min_score"]
     claude_model           = cfg["claude_model"]
@@ -138,9 +139,12 @@ def handler(event, context):
     print(f"Fetched {len(papers)} arXiv papers from the last 24h")
 
     if biorxiv_servers and biorxiv_max_fetch:
-        print(f"Fetching up to {biorxiv_max_fetch} bioRxiv/medRxiv papers from {biorxiv_servers}")
+        print(f"Fetching up to {biorxiv_max_fetch} bioRxiv/medRxiv papers from {biorxiv_servers}"
+              f" in {biorxiv_categories or 'all subjects'}")
         try:
-            biorxiv_papers = biorxiv_client.fetch_recent_papers(biorxiv_servers, biorxiv_max_fetch)
+            biorxiv_papers = biorxiv_client.fetch_recent_papers(
+                biorxiv_servers, biorxiv_max_fetch, biorxiv_categories
+            )
             print(f"Fetched {len(biorxiv_papers)} bioRxiv/medRxiv papers from the last 24h")
             papers.extend(biorxiv_papers)
         except biorxiv_client.RateLimitError as e:

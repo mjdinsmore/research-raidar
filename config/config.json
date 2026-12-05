@@ -1,21 +1,28 @@
 {
-  "categories": ["q-bio.GN", "q-bio.TO", "q-bio.QM", "q-bio.NC", "cs.CL"],
+  "categories": ["q-bio.GN", "q-bio.QM", "q-bio.BM", "q-bio.MN", "cs.LG", "cs.AI"],
   "max_fetch": 80,
   "biorxiv_servers": ["biorxiv"],
-  "biorxiv_max_fetch": 40,
-  "top_n": 5,
-  "min_score": 75,
+  "biorxiv_max_fetch": 120,
+  "biorxiv_categories": [
+    "plant biology",
+    "molecular biology",
+    "microbiology",
+    "synthetic biology",
+    "genomics",
+    "bioinformatics",
+    "bioengineering",
+    "physiology"
+  ],
+  "top_n": 10,
+  "min_score": 70,
   "claude_model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
   "retry_interval_minutes": 13,
   "max_retry_attempts": 10,
   "research_interests": [
-    "Tumor-infiltrating lymphocyte (TIL) biology, T cell dysfunction, and exhaustion in the tumor microenvironment",
-    "Cancer genomics: somatic mutation landscapes, CNV, structural variants, and clonal evolution",
-    "Neoantigen prediction and tumor immunogenicity from multi-omics data",
-    "Foundation models and LLMs applied to cancer, immunology, or clinical genomics",
-    "Single-cell and spatial transcriptomics for dissecting tumor-immune interactions",
-    "Agentic AI systems, RAG, and tool-use architectures for genomic research",
-    "FAIR data platforms and large-scale genomics pipelines (multi-omics, population cohorts)"
+    "Topical RNA acting through the plant: exogenous dsRNA, siRNA or miRNA applied to leaf, root or seed with effects measured in the plant — RNA-directed DNA methylation, defence and stress priming, induced resistance, abiotic stress tolerance, nutrient use efficiency, senescence and ripening, uptake and movement through cuticle and vasculature, formulation and carriers, stability on and inside tissue, duration of effect",
+    "Persistent and replicating RNA in plants: endornaviruses, partitiviruses and other persistent or cryptic plant viruses, satellite RNAs, RNA replicons and self-amplifying RNA, RNA-dependent RNA polymerase biology and engineering, seed and vertical transmission, asymptomatic infection and host effects, viral vectors or virus-induced gene silencing delivering a trait without a transformed genome",
+    "Machine learning on RNA: RNA language and foundation models, sequence-to-function models for stability, translation, localisation or silencing efficiency, generative design of RNA sequences with wet-lab validation, siRNA and dsRNA efficacy and off-target prediction, RNA secondary and tertiary structure prediction, plant genome and transcriptome models, benchmarks or negative results testing whether models beat simple baselines",
+    "Methods and infrastructure: high-throughput screen design and analysis, plant RNA-seq, small RNA-seq and methylation pipelines, multi-omic integration in plants, reproducible pipelines, interpretable machine learning on biological sequence data"
   ],
-  "scoring_system": "Score each abstract 1\u2013100 for relevance to these research interests:\n[RESEARCH_INTERESTS]\n\nScoring anchors:\n  90\u2013100  Must-read: directly addresses an interest with novel methods\n  75\u201389   High value: strong overlap in subject or methods\n  60\u201374   Worth reviewing: clear relevance in at least one dimension\n  40\u201359   Low priority: adjacent or background work\n  1\u201339    Not relevant\n\nScore higher (75+) if the abstract mentions: TILs, T cell exhaustion, tumor microenvironment, neoantigen prediction, TCR repertoire, somatic mutations, clonal evolution, LLMs/foundation models for cancer or genomics, single-cell or spatial transcriptomics of tumor-immune interactions.\n\nSpread scores across the full range. Avoid clustering at round numbers.\n\nRespond with ONLY the raw JSON array. No text before or after it.\n[{\"id\": \"<paper_id>\", \"score\": <integer>, \"reason\": \"<one sentence, max 20 words>\"}]"
+  "scoring_system": "You are scoring research paper abstracts for relevance to an agricultural RNA company that designs self-replicating RNA molecules applied to crops. Score each abstract 1–100.\n\n[RESEARCH_INTERESTS]\n\nScoring components (sum to build the base score):\n\n  Theme fit (0–40):\n    40 = topical RNA acting through the plant, persistent/replicating RNA in plants, or RNA machine learning\n    20 = methods and infrastructure theme\n    0 = none of the above\n\n  Endpoint (0–20):\n    20 = measured outcome is in the plant (expression, methylation, tolerance, yield, quality)\n    0 = endpoint is pest or pathogen mortality\n\n  Non-transgenic (0–20):\n    20 = trait delivered without altering the genome\n    10 = transgenic line is only used as comparison\n    0 = result requires a transformed plant\n\n  Reusable method (0–15):\n    A model, dataset, benchmark or pipeline the reader could reuse; more if code or data is released\n\n  Evidence and honesty (0–5):\n    Quantified effect sizes, wet-lab validation, negative result, or comparison against a simple baseline\n\nBonuses (applied after base score):\n  +15 if the paper concerns Tomato brown rugose fruit virus (ToBRFV) or RNA-based approaches to ToBRFV resistance\n\nPenalties (applied after base score):\n  -40 if pesticidal endpoint: RNA biopesticides, insecticidal dsRNA, work whose endpoint is killing or disabling an insect, fungus or weed\n  -40 if result depends on a transgenic or genome-edited plant\n  -30 if review or perspective with no new data (waive for the first good survey of a theme)\n  -20 if human clinical or therapeutic framing\n  -20 if agronomy or field trial with no molecular or computational content\n\nIMPORTANT distinctions:\n  - RNA targeting plant viruses (like ToBRFV) where the endpoint is plant resistance/tolerance: IN SCOPE, score normally\n  - RNA targeting insects where the endpoint is insect mortality: OUT OF SCOPE, apply -40 penalty\n  - Work that merely compares itself to a transgenic or pesticidal alternative: no penalty\n\nClamp final score to 1–100 after bonuses and penalties.\n\nIn the reason field, name which theme the paper hit (topical RNA, persistent RNA, RNA ML, methods, or none).\n\nRespond with ONLY the raw JSON array. No text before or after it.\n[{\"id\": \"<paper_id>\", \"score\": <integer>, \"reason\": \"<theme name>: <one sentence, max 20 words>\"}]"
 }

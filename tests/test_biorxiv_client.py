@@ -13,6 +13,7 @@ import biorxiv_client
 TODAY     = date.today()
 YESTERDAY = TODAY - timedelta(days=1)
 SERVERS   = ["biorxiv"]
+urls: list[str] = []
 
 
 def _api_response(items: list, total: int | None = None) -> bytes:
@@ -48,8 +49,10 @@ def _mock_api(*page_responses: bytes):
     """Patch urllib.request.urlopen; each call returns the next response."""
     responses = list(page_responses)
     call_idx  = [0]
+    urls.clear()
 
     def fake_urlopen(url, timeout=30):
+        urls.append(url)
         idx = call_idx[0]
         call_idx[0] += 1
         resp = responses[idx % len(responses)]
@@ -161,16 +164,50 @@ def test_fetch_splits_budget_across_servers():
 
 # ── Pagination ────────────────────────────────────────────────────────────────
 
-def test_fetch_paginates_when_first_page_is_full():
-    # The API only has more pages when it returns a full PAGE_SIZE batch.
-    # Simulate page1 = 100 items, page2 = 5 items.
-    ps    = biorxiv_client.PAGE_SIZE
-    page1 = [_make_item(doi=f"10.1101/p1-{i}", published=YESTERDAY) for i in range(ps)]
+def test_fetch_paginates_using_reported_total():
+    page1 = [_make_item(doi=f"10.1101/p1-{i}", published=YESTERDAY) for i in range(30)]
     page2 = [_make_item(doi=f"10.1101/p2-{i}", published=YESTERDAY) for i in range(5)]
-    total = ps + 5
-    with _mock_api(_api_response(page1, total=total), _api_response(page2, total=total)):
-        papers = biorxiv_client.fetch_recent_papers(SERVERS, max_fetch=total + 10)
-    assert len(papers) == total
+    with _mock_api(_api_response(page1, total=35), _api_response(page2, total=35)):
+        papers = biorxiv_client.fetch_recent_papers(SERVERS, max_fetch=100)
+    assert len(papers) == 35
+    assert urls[1].endswith("/30")
+
+
+def test_fetch_stops_when_cursor_reaches_total():
+    page = [_make_item(doi=f"10.1101/{i}", published=YESTERDAY) for i in range(5)]
+    with _mock_api(_api_response(page, total=5)):
+        biorxiv_client.fetch_recent_papers(SERVERS, max_fetch=100)
+    assert len(urls) == 1
+
+
+# ── Category filtering ────────────────────────────────────────────────────────
+
+def test_fetch_without_categories_omits_category_param():
+    with _mock_api(_api_response([_make_item()])):
+        biorxiv_client.fetch_recent_papers(SERVERS, max_fetch=10)
+    assert "category=" not in urls[0]
+
+
+def test_fetch_passes_each_category_as_underscored_param():
+    a = _make_item(doi="10.1101/a", category="plant biology")
+    b = _make_item(doi="10.1101/b", category="synthetic biology")
+    with _mock_api(_api_response([a]), _api_response([b])):
+        papers = biorxiv_client.fetch_recent_papers(
+            SERVERS, max_fetch=10, categories=["plant biology", "Synthetic Biology"]
+        )
+    assert urls[0].endswith("?category=plant_biology")
+    assert urls[1].endswith("?category=synthetic_biology")
+    assert {p["id"] for p in papers} == {"10.1101/a", "10.1101/b"}
+
+
+def test_fetch_splits_budget_across_categories():
+    items = [_make_item(doi=f"10.1101/{i}", published=YESTERDAY) for i in range(10)]
+    with _mock_api(_api_response(items)):
+        papers = biorxiv_client.fetch_recent_papers(
+            SERVERS, max_fetch=4, categories=["plant biology", "genomics"]
+        )
+    # 4 // 2 = 2 per category; second category sees the same DOIs, so dedup leaves only new ones
+    assert len(papers) == 4
 
 
 # ── Rate limit handling ───────────────────────────────────────────────────────
