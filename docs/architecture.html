@@ -394,7 +394,7 @@
     <div class="node node-eventbridge" style="width:160px;">
       <div class="node-icon icon-eventbridge">⚡</div>
       <div class="node-name" style="color:#6d28d9">EventBridge Rule</div>
-      <div class="node-sub">cron(30 6 * * ? *)<br>daily 06:30 UTC</div>
+      <div class="node-sub">cron(30 6 ? * MON,WED,FRI *)<br>06:30 UTC</div>
       <span class="badge badge-daily">TRIGGER</span>
     </div>
 
@@ -433,7 +433,7 @@
         <div class="step-num">2</div>
         <div class="step-text">
           Fetch recent papers from arXiv API
-          <span class="step-detail">export.arxiv.org · up to 80 papers · last 24h</span>
+          <span class="step-detail">export.arxiv.org · last 7 days · new papers only</span>
         </div>
       </div>
 
@@ -603,7 +603,7 @@
         <div class="node-name" style="color:#374151">Gmail</div>
         <div class="node-sub">test@example.com<br>HTML digest email</div>
       </div>
-      <div style="font-size:9px;color:#9ca3af;font-family:'JetBrains Mono',monospace;">delivered via SES · daily</div>
+      <div style="font-size:9px;color:#9ca3af;font-family:'JetBrains Mono',monospace;">delivered via SES</div>
     </div>
 
     <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
@@ -612,7 +612,7 @@
         <div class="node-name" style="color:#374151">Slack</div>
         <div class="node-sub">#channel<br>Slack message</div>
       </div>
-      <div style="font-size:9px;color:#9ca3af;font-family:'JetBrains Mono',monospace;">delivered via webhook · daily</div>
+      <div style="font-size:9px;color:#9ca3af;font-family:'JetBrains Mono',monospace;">delivered via Slack bot</div>
     </div>
   </div>
 

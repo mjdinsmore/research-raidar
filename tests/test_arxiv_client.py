@@ -66,7 +66,7 @@ def test_fetch_maps_fields_correctly():
 
     assert len(papers) == 1
     p = papers[0]
-    assert p["id"] == "2405.00001v1"
+    assert p["id"] == "2405.00001"
     assert p["title"] == "Test Paper"
     assert p["url"] == "https://arxiv.org/abs/2405.00001v1"
     assert p["published"] == str(YESTERDAY)
@@ -137,13 +137,38 @@ def test_fetch_builds_per_category_queries():
     with _mock_arxiv([]) as mock_search_cls:
         arxiv_client.fetch_recent_papers(["cs.LG", "q-bio.GN"], max_fetch=50)
 
-    # One Search call per category, each with its own query and equal quota
+    # One Search call per category, each with its own query
     assert mock_search_cls.call_count == 2
     calls = [c[1] for c in mock_search_cls.call_args_list]
     assert calls[0]["query"] == "cat:cs.LG"
     assert calls[1]["query"] == "cat:q-bio.GN"
-    assert calls[0]["max_results"] == 25   # 50 // 2
-    assert calls[1]["max_results"] == 25
+
+
+def test_fetch_applies_category_filter():
+    with _mock_arxiv([]) as mock_search_cls:
+        arxiv_client.fetch_recent_papers(
+            CATEGORIES, max_fetch=50, filters={"cs.LG": "abs:genomics OR abs:protein"}
+        )
+    queries = [c[1]["query"] for c in mock_search_cls.call_args_list]
+    assert queries == ["cat:cs.LG AND (abs:genomics OR abs:protein)", "cat:q-bio.GN"]
+
+
+# ── Quota and history ─────────────────────────────────────────────────────────
+
+def test_fetch_caps_each_category():
+    results = [_make_result(f"2405.0000{i}v1", "T", YESTERDAY) for i in range(5)]
+    with _mock_arxiv(results):
+        papers = arxiv_client.fetch_recent_papers(["cs.LG"], max_fetch=2)
+    assert [p["id"] for p in papers] == ["2405.00000", "2405.00001"]
+
+
+def test_fetch_skips_seen_without_using_quota():
+    results = [_make_result(f"2405.0000{i}v2", "T", YESTERDAY) for i in range(5)]
+    with _mock_arxiv(results):
+        papers = arxiv_client.fetch_recent_papers(
+            ["cs.LG"], max_fetch=2, seen={"2405.00000", "2405.00001"}
+        )
+    assert [p["id"] for p in papers] == ["2405.00002", "2405.00003"]
 
 
 # ── Rate limit handling ───────────────────────────────────────────────────────

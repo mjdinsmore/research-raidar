@@ -8,7 +8,7 @@ Researchers, engineers, students, and curious professionals face a relentless ch
 
 The traditional solution (subscribing to email digests) delivers raw, unsorted paper lists with no sense of relevance to *your* specific interests. You either skim past papers that matter, or waste thirty minutes reading abstracts that don't.
 
-**Research rAIdar** solves this with a fully serverless, AI-powered pipeline that wakes up every morning, fetches the latest papers from arXiv, bioRxiv, medRxiv and the journals indexed by Europe PMC, scores each one against *your* research interests using Claude on Amazon Bedrock, and delivers a ranked, beautifully formatted digest to your inbox and Slack, all for less than 50 cents a month.
+**Research rAIdar** solves this with a fully serverless, AI-powered pipeline that wakes up three mornings a week, fetches the latest papers from arXiv, bioRxiv, medRxiv, agriRxiv and the journals indexed by Europe PMC, scores each one against *your* research interests using Claude on Amazon Bedrock, and delivers a ranked, beautifully formatted digest to your inbox and Slack, all for a few dollars a month.
 
 > *"Stop reading what's new. Start reading what matters."*
 
@@ -18,14 +18,14 @@ The traditional solution (subscribing to email digests) delivers raw, unsorted p
 
 Research rAIdar is a **personal research intelligence assistant**: configurable, fully automated, and zero-maintenance once deployed.
 
-Each morning at 06:30 UTC (after arXiv's nightly submission processing), the pipeline:
+Every Monday, Wednesday and Friday at 06:30 UTC, the pipeline:
 
-1. **Fetches** up to 80 recent papers from your chosen arXiv categories (genomics, AI, quantitative biology, or any of arXiv's 150+ subject areas) up to 120 from selected bioRxiv subject areas, and up to 40 newly indexed journal papers from Europe PMC matching a standing search
+1. **Fetches** recent papers from your chosen arXiv categories (genomics, AI, quantitative biology, or any of arXiv's 150+ subject areas), selected bioRxiv subject areas, agriRxiv, and newly indexed journal papers from Europe PMC matching a standing search
 2. **Scores** every abstract against your stated research interests using Claude Haiku via Amazon Bedrock, rated 1–100 for relevance with a one-sentence reason
 3. **Filters** to only the top papers above your minimum relevance threshold
 4. **Delivers** a ranked HTML digest via Amazon SES email and Slack, with clickable titles linking directly to each paper
 
-The entire configuration (categories, scoring thresholds, research interests, and the Claude prompt template) lives in a single `config.json` file in S3. **No redeployment needed to retune**: edit the file, upload it, and tomorrow's digest reflects your changes instantly.
+The entire configuration (categories, scoring thresholds, research interests, and the Claude prompt template) lives in a single `config.json` file in S3. **No redeployment needed to retune**: edit the file, upload it, and the next digest reflects your changes instantly.
 
 ### Sample Digest Email
 
@@ -50,7 +50,7 @@ The stack is entirely serverless and deployed via **AWS CDK** (Infrastructure as
 | Service | Role |
 |---|---|
 | **AWS Lambda** (Python 3.13) | Core pipeline: fetch, score, send |
-| **Amazon EventBridge** | Daily cron trigger at 06:30 UTC |
+| **Amazon EventBridge** | Cron trigger, Mon/Wed/Fri at 06:30 UTC |
 | **Amazon Bedrock** (Claude Haiku) | AI relevance scoring of abstracts |
 | **Amazon SES** | HTML digest email delivery |
 | **AWS Secrets Manager** | Slack webhook URL storage |
@@ -66,7 +66,9 @@ The stack is entirely serverless and deployed via **AWS CDK** (Infrastructure as
 
 **S3-backed config with warm-Lambda caching.** All tuning parameters live in `s3://research-raidar-{env}/config.json`. The Lambda caches the config in memory, and warm container reuse means zero extra S3 calls after the first invocation of the day.
 
-**Multi-source aggregation.** Papers are fetched from arXiv (via its Atom API), bioRxiv/medRxiv (via the CSHL API, filtered by subject area) and Europe PMC (via a standing keyword search over abstracts). Europe PMC is what reaches the journals: much applied work never appears as a preprint. Each source is optional, a failing source is skipped rather than failing the digest, and papers found twice are deduplicated by DOI.
+**Multi-source aggregation.** Papers are fetched from arXiv (via its Atom API), bioRxiv/medRxiv (via the CSHL API, filtered by subject area), agriRxiv (via Crossref) and Europe PMC (via a standing keyword search over abstracts). Europe PMC is what reaches the journals: much applied work never appears as a preprint. Each source is optional, a failing source is skipped rather than failing the digest, and papers found twice are deduplicated by DOI.
+
+**Overlapping window with history.** Each run looks back seven days and skips papers already recorded in S3. Weekends, holidays and source outages therefore leave no gaps, and nothing is scored or sent twice.
 
 **Resilient retry logic.** arXiv's API occasionally rate-limits clients (HTTP 429). Rather than failing silently, the Lambda schedules a one-time retry via EventBridge Scheduler, 13 minutes later, passing the attempt count in the event payload. It retries up to 18 times (~4 hours) before giving up, using a prime-number interval to avoid re-synchronizing with other polling clients.
 
@@ -84,11 +86,11 @@ A single script: creates the virtualenv, runs `cdk deploy`, and uploads `config.
 
 | Resource | Est. monthly |
 |---|---|
-| Lambda (5 min/day, 512 MB) | ~$0.01 |
-| Claude Haiku via Bedrock (~120 abstracts/day) | ~$0.40 |
-| SES (1 email/day) | ~$0.00 |
-| S3 (config file, ~30 GETs/month) | ~$0.00 |
-| **Total** | **~$0.40/month** |
+| Lambda (up to 10 min, 3 runs/week, 512 MB) | ~$0.01 |
+| Claude Haiku via Bedrock (depends on fetch limits) | ~$1–3 |
+| SES (3 emails/week) | ~$0.00 |
+| S3 (config and history files) | ~$0.00 |
+| **Total** | **~$1–3/month** |
 
 Comfortably within AWS Free Tier for Lambda, S3, and SES. Bedrock pricing is pay-per-token with no minimum.
 
@@ -102,7 +104,7 @@ A particularly valuable feature of Kiro is its **spec-driven development workflo
 
 ## Demo / Showcase
 
-The working MVP is live and running daily. It has successfully:
+The working MVP is live and running on schedule. It has successfully:
 
 - Fetched and scored papers across multiple arXiv subject areas and bioRxiv/medRxiv simultaneously
 - Delivered ranked digests surfacing the most relevant papers from dozens of daily submissions, with Claude's one-sentence reason for each, via both email and Slack
@@ -132,9 +134,9 @@ The digest is delivered to **Slack** alongside email, sent as a rich message via
 
 arXiv publishes over **200,000 papers per year** across STEM disciplines, and bioRxiv and medRxiv add tens of thousands more in the life sciences. Any researcher, engineer, student, or independent learner who needs to stay current with this literature (whether in AI, genomics, immunology, physics, or clinical research) has no good tool for automated, *personalized* relevance filtering across multiple preprint sources.
 
-Research rAIdar demonstrates that **a fully serverless, AI-native pipeline can solve this problem for under $5/year**, with no infrastructure to maintain, no data stored, and no vendor lock-in beyond AWS and the free public APIs of arXiv, bioRxiv and Europe PMC.
+Research rAIdar demonstrates that **a fully serverless, AI-native pipeline can solve this problem for a few dollars a month**, with no infrastructure to maintain, almost no data stored, and no vendor lock-in beyond AWS and the free public APIs of arXiv, bioRxiv, Crossref and Europe PMC.
 
-The same pattern (daily fetch → AI scoring → ranked delivery) generalizes to any domain with a structured content feed: SEC filings, clinical trial registries, patent databases, GitHub release notes, or news APIs. Research rAIdar is the proof-of-concept that this architecture works.
+The same pattern (scheduled fetch → AI scoring → ranked delivery) generalizes to any domain with a structured content feed: SEC filings, clinical trial registries, patent databases, GitHub release notes, or news APIs. Research rAIdar is the proof-of-concept that this architecture works.
 
 More broadly, this project illustrates a powerful design principle for AI applications: **let the model do what the model is good at** (relevance judgment, summarization, reasoning) and let cloud-native primitives do everything else (scheduling, delivery, retry, config). The result is a system that is simultaneously more capable and simpler than any rule-based alternative.
 

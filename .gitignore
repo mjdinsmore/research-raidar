@@ -27,6 +27,9 @@ infra/cdk.out/
 .env
 .env.*
 
+# Personal config (real research interests)
+config/personal/
+
 # Task tracking
 tasks/
 

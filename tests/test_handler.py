@@ -1,9 +1,13 @@
 import json
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
+
+import pytest
+from botocore.exceptions import ClientError
 
 import handler
 from arxiv_client import RateLimitError
-from conftest import TEST_CONFIG
+from conftest import _REAL_LOAD_SEEN, _REAL_SAVE_SEEN, TEST_CONFIG
 
 # ── Shared fixtures ───────────────────────────────────────────────────────────
 
@@ -127,10 +131,101 @@ def test_handler_scores_in_batches_of_20():
     assert len(mock_score.call_args_list[2][0][0]) == 5
 
 
+# ── Scored-paper history ──────────────────────────────────────────────────────
+
+def _s3_error(code: str) -> ClientError:
+    return ClientError({"Error": {"Code": code, "Message": ""}}, "GetObject")
+
+
+def test_load_seen_is_empty_before_first_run():
+    with patch("handler.boto3.client") as client:
+        client.return_value.get_object.side_effect = _s3_error("NoSuchKey")
+        assert _REAL_LOAD_SEEN() == {}
+
+
+def test_load_seen_raises_on_other_s3_errors():
+    with patch("handler.boto3.client") as client:
+        client.return_value.get_object.side_effect = _s3_error("AccessDenied")
+        with pytest.raises(ClientError):
+            _REAL_LOAD_SEEN()
+
+
+def test_save_seen_adds_new_and_prunes_old():
+    today  = datetime.now(timezone.utc).date()
+    recent = str(today - timedelta(days=10))
+    old    = str(today - timedelta(days=31))
+    with patch("handler.boto3.client") as client:
+        _REAL_SAVE_SEEN({"recent": recent, "old": old}, [{**PAPER, "id": "10.1101/ABC"}])
+    body = json.loads(client.return_value.put_object.call_args[1]["Body"])
+    assert body == {"recent": recent, "10.1101/abc": str(today)}
+
+
+def test_handler_passes_history_and_window_to_sources(mock_s3_config):
+    seen = {"2405.00001": "2026-01-01"}
+    with (
+        patch("handler._load_config", return_value={**mock_s3_config, "days_back": 4, "arxiv_filters": {"cs.LG": "abs:x"}}),
+        patch("handler._load_seen", return_value=seen),
+        patch("handler.fetch_recent_papers", return_value=[]) as fetch,
+    ):
+        handler.handler({}, None)
+    fetch.assert_called_once_with(mock_s3_config["categories"], 80, 4, seen, {"cs.LG": "abs:x"})
+
+
+def test_handler_records_papers_when_none_qualify(mock_seen):
+    low = [{**PAPER, "score": 1, "reason": ""}]
+    with (
+        patch("handler.fetch_recent_papers", return_value=[PAPER]),
+        patch("handler.score_papers", return_value=low),
+    ):
+        handler.handler({}, None)
+    mock_seen.assert_called_once_with({}, low)
+
+
+def test_handler_does_not_record_papers_when_email_fails(mock_seen):
+    with (
+        patch("handler.fetch_recent_papers", return_value=[PAPER]),
+        patch("handler.score_papers", return_value=[{**PAPER, "score": 9, "reason": ""}]),
+        patch("handler.email_client.send_digest", side_effect=RuntimeError("SES down")),
+        pytest.raises(RuntimeError),
+    ):
+        handler.handler({}, None)
+    mock_seen.assert_not_called()
+
+
+def test_handler_succeeds_when_history_save_fails_after_email(mock_seen):
+    mock_seen.side_effect = _s3_error("AccessDenied")
+    with (
+        patch("handler.fetch_recent_papers", return_value=[PAPER]),
+        patch("handler.score_papers", return_value=[{**PAPER, "score": 9, "reason": ""}]),
+        patch("handler.email_client.send_digest"),
+    ):
+        assert handler.handler({}, None)["statusCode"] == 200
+
+
+def test_handler_leaves_failed_batch_for_next_run(mock_seen):
+    papers = [{**PAPER, "id": f"id{i}"} for i in range(21)]
+    second = [{**papers[20], "score": 1, "reason": ""}]
+    with (
+        patch("handler.fetch_recent_papers", return_value=papers),
+        patch("handler.score_papers", side_effect=[json.JSONDecodeError("bad", "", 0), second]),
+    ):
+        handler.handler({}, None)
+    mock_seen.assert_called_once_with({}, second)
+
+
+def test_handler_raises_when_every_batch_fails():
+    with (
+        patch("handler.fetch_recent_papers", return_value=[PAPER]),
+        patch("handler.score_papers", side_effect=json.JSONDecodeError("bad", "", 0)),
+        pytest.raises(RuntimeError),
+    ):
+        handler.handler({}, None)
+
+
 # ── Europe PMC source ─────────────────────────────────────────────────────────
 
 def _with_europepmc(cfg: dict) -> dict:
-    return {**cfg, "europepmc_query": "TITLE_ABS:(tomato)", "europepmc_max_fetch": 10}
+    return {**cfg, "europepmc_query": "TITLE_ABS:(genomics)", "europepmc_max_fetch": 10}
 
 
 def test_handler_adds_europepmc_papers_and_dedupes_by_doi(mock_s3_config):
@@ -151,7 +246,7 @@ def test_handler_adds_europepmc_papers_and_dedupes_by_doi(mock_s3_config):
     ):
         handler.handler({}, None)
 
-    epmc.assert_called_once_with("TITLE_ABS:(tomato)", 10)
+    epmc.assert_called_once_with("TITLE_ABS:(genomics)", 10, 7, {})
     assert seen == [preprint["id"], journal["id"]]
 
 
@@ -175,6 +270,32 @@ def test_handler_skips_europepmc_when_not_configured():
     ):
         handler.handler({}, None)
     epmc.assert_not_called()
+
+
+# ── agriRxiv source ───────────────────────────────────────────────────────────
+
+def test_handler_adds_agrirxiv_papers(mock_s3_config):
+    preprint = {**PAPER, "id": "10.31220/agrirxiv.2026.00527"}
+    with (
+        patch("handler._load_config", return_value={**mock_s3_config, "agrirxiv_max_fetch": 20}),
+        patch("handler.fetch_recent_papers", return_value=[PAPER]),
+        patch("handler.agrirxiv_client.fetch_recent_papers", return_value=[preprint]) as agri,
+        patch("handler.score_papers", return_value=[{**PAPER, "score": 1, "reason": ""}]) as score,
+    ):
+        handler.handler({}, None)
+    agri.assert_called_once_with(20, 7, {})
+    assert score.call_args[0][0] == [PAPER, preprint]
+
+
+def test_handler_continues_when_agrirxiv_fails(mock_s3_config):
+    with (
+        patch("handler._load_config", return_value={**mock_s3_config, "agrirxiv_max_fetch": 20}),
+        patch("handler.fetch_recent_papers", return_value=[PAPER]),
+        patch("handler.agrirxiv_client.fetch_recent_papers", side_effect=TimeoutError("read timed out")),
+        patch("handler.score_papers", return_value=[{**PAPER, "score": 1, "reason": ""}]) as score,
+    ):
+        handler.handler({}, None)
+    assert score.call_args[0][0] == [PAPER]
 
 
 # ── Rate limit retry ──────────────────────────────────────────────────────────

@@ -12,6 +12,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Collection
 from datetime import date, timedelta
 
 BASE_URL = "https://api.biorxiv.org/details"
@@ -55,6 +56,7 @@ def fetch_recent_papers(
     max_fetch: int,
     categories: list[str] | None = None,
     days_back: int = 1,
+    seen: Collection[str] = (),
 ) -> list[dict]:
     """Fetch papers submitted in the last `days_back` days from each server.
 
@@ -67,6 +69,7 @@ def fetch_recent_papers(
         categories: Subject areas, e.g. ["plant biology", "genomics"].
                     None or empty fetches all subjects.
         days_back:  How many days back to look (1 = last 24 h).
+        seen:       Lowercase DOIs to skip; they don't count against the budget.
 
     Returns:
         List of paper dicts with keys: id, title, abstract, authors, url,
@@ -80,7 +83,7 @@ def fetch_recent_papers(
     subjects = categories or [None]
     per_slot = max(1, max_fetch // (len(servers) * len(subjects)))
 
-    seen_ids = set()
+    seen_ids = set(seen)
     papers   = []
 
     for server in servers:
@@ -105,9 +108,9 @@ def fetch_recent_papers(
                         continue
 
                     doi = item.get("doi", "").strip()
-                    if not doi or doi in seen_ids:
+                    if not doi or doi.lower() in seen_ids:
                         continue
-                    seen_ids.add(doi)
+                    seen_ids.add(doi.lower())
 
                     papers.append({
                         "id":         doi,

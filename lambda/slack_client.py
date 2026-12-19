@@ -94,7 +94,7 @@ def _send(token: str, blocks: list[dict]) -> None:
     resp = requests.post(
         _SLACK_POST_URL,
         headers={"Authorization": f"Bearer {token}"},
-        json={"channel": _CHANNEL, "blocks": blocks},
+        json={"channel": _CHANNEL, "blocks": blocks, "unfurl_links": False, "unfurl_media": False},
         timeout=10,
     )
     resp.raise_for_status()

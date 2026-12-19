@@ -1,5 +1,7 @@
 """Generic arXiv paper fetching utilities."""
 
+import re
+from collections.abc import Collection
 from datetime import date, timedelta
 
 import arxiv
@@ -10,13 +12,20 @@ class RateLimitError(Exception):
 
 
 def fetch_recent_papers(
-    categories: list[str], max_fetch: int, days_back: int = 1
+    categories: list[str],
+    max_fetch: int,
+    days_back: int = 1,
+    seen: Collection[str] = (),
+    filters: dict[str, str] | None = None,
 ) -> list[dict]:
     """Fetch papers submitted in the last `days_back` days across the given categories.
 
     Queries each category independently, allocating max_fetch // len(categories)
     results per category, then merges and deduplicates. This ensures no single
     high-volume category (e.g. cs.CL) crowds out lower-volume ones (e.g. q-bio.*).
+
+    IDs in `seen` are skipped and don't use up a category's allocation.
+    `filters` maps a category to an extra arXiv query, e.g. {"cs.LG": "abs:genomics"}.
 
     Returns a list of dicts with keys: id, title, abstract, authors, url,
     published, categories.
@@ -28,21 +37,23 @@ def fetch_recent_papers(
     per_cat = max(1, max_fetch // len(categories))
 
     client   = arxiv.Client()
-    seen_ids = set()
+    seen_ids = set(seen)
     papers   = []
 
     for cat in categories:
+        count  = 0
+        extra  = (filters or {}).get(cat)
         search = arxiv.Search(
-            query=f"cat:{cat}",
-            max_results=per_cat,
+            query=f"cat:{cat} AND ({extra})" if extra else f"cat:{cat}",
+            max_results=None,
             sort_by=arxiv.SortCriterion.SubmittedDate,
             sort_order=arxiv.SortOrder.Descending,
         )
         try:
             for result in client.results(search):
-                if result.published.date() < cutoff:
+                if count >= per_cat or result.published.date() < cutoff:
                     break
-                paper_id = result.entry_id.split("/")[-1]
+                paper_id = re.sub(r"v\d+$", "", result.entry_id.split("/")[-1])
                 if paper_id in seen_ids:
                     continue
                 seen_ids.add(paper_id)
@@ -56,6 +67,7 @@ def fetch_recent_papers(
                     "published":  str(result.published.date()),
                     "categories": list(result.categories),
                 })
+                count += 1
         except arxiv.HTTPError as e:
             if e.status == 429:
                 raise RateLimitError(f"arXiv rate limit (429) on {cat}") from e

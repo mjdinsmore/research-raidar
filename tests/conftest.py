@@ -48,3 +48,14 @@ def mock_s3_config():
     resolved = _resolved_test_config()
     with patch("handler._load_config", return_value=resolved):
         yield resolved
+
+
+_REAL_LOAD_SEEN = _handler_module._load_seen
+_REAL_SAVE_SEEN = _handler_module._save_seen
+
+
+@pytest.fixture(autouse=True)
+def mock_seen():
+    """Stub the scored-paper history in S3; yields the _save_seen mock."""
+    with patch("handler._load_seen", return_value={}), patch("handler._save_seen") as save:
+        yield save

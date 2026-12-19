@@ -11,7 +11,7 @@ import pytest
 
 import europepmc_client
 
-QUERY = 'TITLE_ABS:(tomato AND dsRNA)'
+QUERY = 'TITLE_ABS:(genomics AND proteomics)'
 urls: list[str] = []
 
 
@@ -166,3 +166,13 @@ def test_reraises_503():
     with patch("europepmc_client.urllib.request.urlopen", side_effect=err):
         with pytest.raises(HTTPError):
             europepmc_client.fetch_recent_papers(QUERY, max_fetch=10)
+
+
+# ── History ───────────────────────────────────────────────────────────────────
+
+def test_skips_seen_and_keeps_paging_to_fill_quota():
+    p1 = _page([_result(rid="1", doi="10.1/A")], next_cursor="C2")
+    p2 = _page([_result(rid="2", doi="10.1/b")], next_cursor="C2")
+    with _mock_api(p1, p2):
+        papers = europepmc_client.fetch_recent_papers(QUERY, max_fetch=1, seen={"10.1/a"})
+    assert [p["id"] for p in papers] == ["10.1/b"]

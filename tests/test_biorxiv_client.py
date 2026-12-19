@@ -224,3 +224,12 @@ def test_fetch_reraises_non_429_http_errors():
     with patch("biorxiv_client.urllib.request.urlopen", side_effect=http_500):
         with pytest.raises(HTTPError):
             biorxiv_client.fetch_recent_papers(SERVERS, max_fetch=10)
+
+
+# ── History ───────────────────────────────────────────────────────────────────
+
+def test_fetch_skips_seen_without_using_budget():
+    items = [_make_item(doi=f"10.1101/A{i}") for i in range(4)]
+    with _mock_api(_api_response(items)):
+        papers = biorxiv_client.fetch_recent_papers(SERVERS, max_fetch=2, seen={"10.1101/a0", "10.1101/a1"})
+    assert [p["id"] for p in papers] == ["10.1101/A2", "10.1101/A3"]

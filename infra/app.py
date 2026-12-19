@@ -91,7 +91,7 @@ class ResearchRAIdarStack(Stack):
         fn = lambda_.Function(
             self, "ResearchRAIdarFn",
             function_name=BASE_BUCKET,
-            description="Fetches recent research papers, scores them for relevance via Bedrock, and delivers a daily digest via SES.",
+            description="Fetches recent research papers, scores them for relevance via Bedrock, and delivers a digest via SES.",
             runtime=lambda_.Runtime.PYTHON_3_13,
             architecture=Architecture.ARM_64,
             handler="handler.handler",
@@ -105,7 +105,7 @@ class ResearchRAIdarStack(Stack):
                     ],
                 ),
             ),
-            timeout=Duration.minutes(5),
+            timeout=Duration.minutes(10),
             memory_size=512,
             log_group=logs.LogGroup(
                 self, "FnLogs",
@@ -124,12 +124,25 @@ class ResearchRAIdarStack(Stack):
             },
         )
 
-        # ── S3 config read permission ─────────────────────────────────────────
+        # ── S3 permissions: read config, read/write scored-paper history ──────
 
         fn.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["s3:GetObject"],
                 resources=[config_bucket.arn_for_objects("*")],
+            )
+        )
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:PutObject"],
+                resources=[config_bucket.arn_for_objects("seen.json")],
+            )
+        )
+        # Without ListBucket, S3 reports a missing seen.json as AccessDenied
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:ListBucket"],
+                resources=[config_bucket.bucket_arn],
             )
         )
 
@@ -186,18 +199,18 @@ class ResearchRAIdarStack(Stack):
             )
         )
 
-        # ── EventBridge schedule: 06:30 UTC daily ─────────────────────────────
+        # ── EventBridge schedule: 06:30 UTC Mon/Wed/Fri ───────────────────────
 
         rule = events.Rule(
             self, "DailyTrigger",
             schedule=events.Schedule.cron(
                 minute="30",
                 hour="6",       # 06:30 UTC = 02:30 ET; adjust to taste
-                day="*",
+                week_day="MON,WED,FRI",
                 month="*",
                 year="*",
             ),
-            description="Trigger research rAIdar every morning",
+            description="Trigger research rAIdar on Monday, Wednesday and Friday mornings",
         )
         rule.add_target(targets.LambdaFunction(fn))
 
@@ -206,7 +219,7 @@ class ResearchRAIdarStack(Stack):
         appregistry.CfnApplication(
             self, "Application",
             name=APP_NAME,
-            description="Daily research paper digest scored by Claude via Bedrock",
+            description="Research paper digest scored by Claude via Bedrock",
         )
 
         # ── Outputs ────────────────────────────────────────────────────────────

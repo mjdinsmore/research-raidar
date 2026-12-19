@@ -1,7 +1,6 @@
 """Europe PMC paper fetching via the REST search API.
 
-Covers journals (plant science, agronomy, bioinformatics) that arXiv and
-bioRxiv don't. Uses the first-index date so papers surface when Europe PMC
+Covers journals that the preprint servers don't. Uses the first-index date so papers surface when Europe PMC
 picks them up, not months later by publication date.
 
 Returned dicts match the shape produced by arxiv_client and biorxiv_client.
@@ -13,6 +12,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Collection
 from datetime import date, timedelta
 
 SEARCH_URL = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
@@ -70,10 +70,13 @@ def _to_paper(r: dict) -> dict:
     }
 
 
-def fetch_recent_papers(query: str, max_fetch: int, days_back: int = 1) -> list[dict]:
+def fetch_recent_papers(
+    query: str, max_fetch: int, days_back: int = 1, seen: Collection[str] = ()
+) -> list[dict]:
     """Fetch papers matching `query` that Europe PMC indexed in the last `days_back` days.
 
     Papers without an abstract are skipped, since there is nothing to score.
+    IDs in `seen` (lowercase) are skipped and don't count towards max_fetch.
 
     Raises:
         RateLimitError: if the API responds with HTTP 429.
@@ -95,7 +98,7 @@ def fetch_recent_papers(query: str, max_fetch: int, days_back: int = 1) -> list[
             if len(papers) >= max_fetch:
                 break
             paper = _to_paper(r)
-            if paper["abstract"]:
+            if paper["abstract"] and paper["id"].lower() not in seen:
                 papers.append(paper)
 
         next_cursor = data.get("nextCursorMark")
