@@ -24,6 +24,8 @@ research-raidar/
 CDK picks up your account and region automatically from your AWS credentials/profile.
 
 ```bash
+export RAIDAR_SENDER=you@example.com       # SES-verified sender
+export RAIDAR_RECIPIENT=you@example.com
 cd infra && ./deploy.sh
 ```
 
@@ -49,27 +51,27 @@ Bedrock and S3 auth use your local AWS credentials — no API key needed.
 ## Run unit tests
 
 ```bash
-uv run pytest
+uv run python -m pytest tests/
 ```
 
 ## Run integration test (live arXiv fetch)
 
 ```bash
-RUN_INTEGRATION_TESTS=1 uv run pytest tests/integration -s
+RUN_INTEGRATION_TESTS=1 uv run python -m pytest tests/integration -s
 ```
 
 ## Slack integration (optional)
 
-1. Create a [Slack incoming webhook](https://api.slack.com/messaging/webhooks) for your target channel
-2. Store the webhook URL in Secrets Manager:
+1. Create a Slack app with the `chat:write` bot scope, install it to your workspace, and invite the bot to your target channel
+2. Store the bot token in Secrets Manager:
    ```bash
    aws secretsmanager create-secret \
-     --name research-raidar-dev/slack-webhook \
-     --secret-string "https://hooks.slack.com/services/YOUR/WEBHOOK/URL"
+     --name research-raidar-slack \
+     --secret-string '{"bot_token": "xoxb-YOUR-TOKEN"}'
    ```
-3. Deploy — the `deploy.sh` script passes the secret name automatically
+3. Deploy. The channel defaults to `research-raidar`; set `RAIDAR_SLACK_CHANNEL` to change it, or `RAIDAR_SLACK_SECRET_NAME` to use a different secret. The name must start with your `RAIDAR_BASE_BUCKET` value followed by `-`
 
-The digest is sent to both email and Slack. If the secret doesn't exist or the env var is empty, Slack is silently skipped.
+The digest is sent to both email and Slack. If Slack isn't configured or fails, the email is still sent.
 
 ## Tuning
 
@@ -123,8 +125,8 @@ picked up by the next run. Entries expire after 30 days. Delete the file to star
 
 ### Rate limit retries
 If arXiv returns HTTP 429, the Lambda schedules a retry via EventBridge Scheduler
-13 minutes later, passing the attempt count in the event payload. It retries up to
-18 times (~4 hours total) before giving up. The 13-minute interval is intentionally
+13 minutes later, passing the attempt count in the event payload. It makes up to
+10 attempts (~2 hours total, see `max_retry_attempts`) before giving up. The 13-minute interval is intentionally
 odd to avoid re-syncing with other clients polling on regular intervals.
 
 If bioRxiv/medRxiv is rate limited, or agriRxiv or Europe PMC fails for any reason

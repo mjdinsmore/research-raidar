@@ -432,8 +432,8 @@
       <div class="step">
         <div class="step-num">2</div>
         <div class="step-text">
-          Fetch recent papers from arXiv API
-          <span class="step-detail">export.arxiv.org · last 7 days · new papers only</span>
+          Fetch recent papers from all sources
+          <span class="step-detail">arXiv · bioRxiv · agriRxiv · Europe PMC · last 7 days · new papers only</span>
         </div>
       </div>
 
@@ -441,15 +441,15 @@
         <div class="step-num">3</div>
         <div class="step-text">
           Score papers via Amazon Bedrock
-          <span class="step-detail">claude-haiku-4-5 · batches of 20 · 1–10 relevance score</span>
+          <span class="step-detail">claude-haiku-4-5 · batches of 20 · 1–100 relevance score</span>
         </div>
       </div>
 
       <div class="step">
         <div class="step-num">4</div>
         <div class="step-text">
-          Send digest email via SES
-          <span class="step-detail">top N papers · HTML email · test@example.com</span>
+          Send digest via SES and Slack
+          <span class="step-detail">top N papers · test@example.com</span>
         </div>
       </div>
     </div>
@@ -484,7 +484,7 @@
         <div class="node node-s3" style="width:160px;">
           <div class="node-icon icon-s3">🪣</div>
           <div class="node-name" style="color:#475569">Amazon S3</div>
-          <div class="node-sub">research-raidar-dev<br>config.json · RemovalPolicy.RETAIN</div>
+          <div class="node-sub">research-raidar-dev<br>config.json · seen.json<br>RemovalPolicy.RETAIN</div>
           <span class="badge badge-warm">CONFIG</span>
         </div>
         <svg width="2" height="28" viewBox="0 0 2 28">
@@ -495,7 +495,7 @@
           </defs>
           <line x1="1" y1="2" x2="1" y2="22" stroke="#64748b" stroke-width="2" stroke-dasharray="4,3" marker-end="url(#av-s3-down)"/>
         </svg>
-        <div style="font-size:9px;color:#64748b;font-family:'JetBrains Mono',monospace;">GetObject (cached)</div>
+        <div style="font-size:9px;color:#64748b;font-family:'JetBrains Mono',monospace;">GetObject · PutObject</div>
       </div>
 
       <div style="display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:8px;">
@@ -536,7 +536,7 @@
           <div class="node-icon" style="background:#f97316;color:white;width:32px;height:32px;font-size:15px;border-radius:7px;">⏱</div>
           <div class="node-name" style="color:#c2410c;font-size:11px;">EventBridge Scheduler</div>
           <div class="node-sub">one-time · +13 min<br>ActionAfterCompletion: DELETE</div>
-          <span class="badge badge-retry">max 18 retries · ~4h</span>
+          <span class="badge badge-retry">max 10 attempts · ~2h</span>
         </div>
         <svg width="16" height="20" viewBox="0 0 16 20">
           <defs>
@@ -573,7 +573,7 @@
         <div class="node node-iam" style="width:168px;">
           <div class="node-icon icon-iam">🔐</div>
           <div class="node-name" style="color:#64748b">IAM Role</div>
-          <div class="node-sub">s3:GetObject · bedrock:InvokeModel<br>ses:SendRawEmail · scheduler:CreateSchedule</div>
+          <div class="node-sub">s3:Get/PutObject · bedrock:InvokeModel<br>ses:SendRawEmail · scheduler:CreateSchedule</div>
         </div>
         <div class="node node-iam" style="width:168px;border-color:#6366f1;background:#eef2ff;">
           <div class="node-icon icon-appregistry" style="font-size:14px;width:32px;height:32px;">🏷</div>
@@ -591,10 +591,10 @@
     <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
       <div class="node node-external" style="width:170px;">
         <div class="node-icon icon-external">📄</div>
-        <div class="node-name" style="color:#374151">arXiv API</div>
-        <div class="node-sub">export.arxiv.org<br>Atom feed · abstracts only</div>
+        <div class="node-name" style="color:#374151">Paper sources</div>
+        <div class="node-sub">arXiv · bioRxiv · Crossref<br>Europe PMC<br>titles and abstracts</div>
       </div>
-      <div style="font-size:9px;color:#9ca3af;font-family:'JetBrains Mono',monospace;">HTTP GET · cat:q-bio.GN OR cat:cs.AI ...</div>
+      <div style="font-size:9px;color:#9ca3af;font-family:'JetBrains Mono',monospace;">HTTP GET</div>
     </div>
 
     <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
